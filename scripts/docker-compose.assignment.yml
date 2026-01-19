@@ -1,0 +1,48 @@
+﻿services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: tenders
+      POSTGRES_USER: tenders
+      POSTGRES_PASSWORD: tenders
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tenders -d tenders"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    restart: unless-stopped
+    build:
+      context: ..
+      dockerfile: src/TendersApiAssignment.Worker/Dockerfile
+    environment:
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=tenders;Username=tenders;Password=tenders"
+      TendersGuru__BaseUrl: "https://tenders.guru/api/pl/"
+      TendersGuru__TimeoutSeconds: "180"
+      TenderImport__BatchSize: "10"
+      TenderImport__DelayBetweenBatchesMs: "2000"
+      TenderImport__MaxPages: "100"
+      WorkerSettings__ImportIntervalHours: "24"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    restart: unless-stopped
+    build:
+      context: ..
+      dockerfile: src/TendersApiAssignment.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=tenders;Username=tenders;Password=tenders"
+      TendersGuru__BaseUrl: "https://tenders.guru/api/pl/"
+      TendersGuru__TimeoutSeconds: "180"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
